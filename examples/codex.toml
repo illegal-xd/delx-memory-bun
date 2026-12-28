@@ -2,5 +2,5 @@
 # Add to ~/.codex/config.toml under [mcp_servers].
 
 [mcp_servers.delx-memory]
-command = "npx"
-args = ["-y", "delx-memory"]
+command = "bun"
+args = ["/absolute/path/to/delx-memory-bun/dist/index.js"]

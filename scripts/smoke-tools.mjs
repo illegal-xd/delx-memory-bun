@@ -127,6 +127,8 @@ try {
   r = await client.callTool({ name: "memory_list", arguments: {} });
   assert.equal(r.structuredContent?.count, 1);
   assert.equal(r.structuredContent?.keys?.[0]?.key, "user_preferences");
+  // titles only: no value/tags/timestamps leak into the list payload
+  assert.deepEqual(Object.keys(r.structuredContent?.keys?.[0] ?? {}), ["key"]);
 
   // search
   r = await client.callTool({ name: "memory_search", arguments: { query: "pt-BR" } });

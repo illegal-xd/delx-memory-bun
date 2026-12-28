@@ -31,6 +31,20 @@
           "isSecret": false
         },
         {
+          "name": "DELX_MEMORY_NAMESPACE",
+          "description": "Optional namespace for multi-agent key isolation (keys stored as namespace::key).",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false
+        },
+        {
+          "name": "DELX_MEMORY_LEAN",
+          "description": "When 1 on the sdk transport, skip prompts/resources.",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false
+        },
+        {
           "name": "DELX_MEMORY_HOST",
           "description": "HTTP host when transport=http. Defaults to 127.0.0.1.",
           "isRequired": false,

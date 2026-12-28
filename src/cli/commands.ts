@@ -1,5 +1,12 @@
 import { existsSync, statSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { SERVER_NAME, SERVER_VERSION, PINNED_NPM_PACKAGE } from "../constants.js";
+
+/** Absolute path to this checkout's server entry (dist/cli/commands.js → dist/index.js). */
+function serverEntryPath(): string {
+  const js = fileURLToPath(new URL("../index.js", import.meta.url));
+  return existsSync(js) ? js : fileURLToPath(new URL("../index.ts", import.meta.url));
+}
 
 export async function runCliCommand(args: string[]): Promise<number | undefined> {
   const [command, ...rest] = args;
@@ -148,8 +155,8 @@ function exampleClaudeDesktop(): string {
     {
       mcpServers: {
         "delx-memory": {
-          command: "npx",
-          args: ["-y", "delx-memory"],
+          command: "bun",
+          args: [serverEntryPath()],
         },
       },
     },
@@ -163,8 +170,8 @@ function exampleCursor(): string {
     {
       mcpServers: {
         "delx-memory": {
-          command: "npx",
-          args: ["-y", "delx-memory"],
+          command: "bun",
+          args: [serverEntryPath()],
         },
       },
     },
@@ -177,8 +184,8 @@ function exampleHermes(): string {
   return JSON.stringify(
     {
       "delx-memory": {
-        command: "npx",
-        args: ["-y", "delx-memory"],
+        command: "bun",
+        args: [serverEntryPath()],
         transport: "stdio",
       },
     },
@@ -191,8 +198,10 @@ function printHelp(): void {
   console.log(`delx-memory — local-first persistent memory MCP server
 
 Usage:
-  delx-memory                Start MCP stdio server
+  delx-memory                Start MCP stdio server (lite default)
+  delx-memory --sdk          Full MCP SDK stdio (prompts + resources)
   delx-memory --http         Start local HTTP MCP server (127.0.0.1:3030 by default)
+  delx-memory call <tool> --json '{...}'   Invoke one tool directly
   delx-memory setup          Print MCP client config snippets
   delx-memory setup --json   Print as JSON
   delx-memory doctor         Check setup
@@ -201,9 +210,11 @@ Usage:
 
 Environment:
   DELX_MEMORY_PATH           Override default ~/.delx-memory/db.sqlite
+  DELX_MEMORY_NAMESPACE      Isolate keys under "namespace::key"
+  DELX_MEMORY_TRANSPORT      lite | sdk | http (default lite)
+  DELX_MEMORY_LEAN           1 on sdk path: skip prompts/resources
   DELX_MEMORY_HOST           HTTP host (default 127.0.0.1)
   DELX_MEMORY_PORT           HTTP port (default 3030)
   DELX_MEMORY_ALLOWED_ORIGIN CORS origin (default http://HOST:PORT)
-  DELX_MEMORY_TRANSPORT      stdio | http (default stdio)
 `);
 }

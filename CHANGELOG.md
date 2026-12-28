@@ -1,3 +1,26 @@
+## Unreleased
+
+### Changed
+
+- **`memory_list` 只返回标题** — 列表项从
+  `{ key, created_at, updated_at, ttl_expires_at, tags }` 收紧为 `{ key }`（`value`
+  本来就不返回）。全量条目（value / timestamps / ttl / tags / metadata）只在单条
+  `memory_get` 时读取。`since` 过滤与 `ORDER BY updated_at` 不变，现有
+  `keys[].key` 调用方无需改动。
+
+### Fixed
+
+- **分发配置与元数据修正** — `README.md` 与 `examples/` 移除本机绝对路径，改用占位路径；
+  `setup` / `doctor` 生成的 MCP 客户端配置指向当前检出目录的 `dist/index.js`（`bun` 命令）；
+  `help` 补齐 `call` / `--sdk` / `DELX_MEMORY_NAMESPACE` / `DELX_MEMORY_LEAN`；
+  `server.json` 补齐 `DELX_MEMORY_NAMESPACE` 与 `DELX_MEMORY_LEAN` 环境变量声明。
+  `agent-plugin/mcp.json` 与 `skill/SKILL.md` 保持 pin 上游发布版（本分支不发布 npm 包，
+  见 `docs/UPSTREAM-DIVERGENCES.md` §7）。
+- **读路径不再无条件开写事务** — `sweepExpired()` 先用 partial index 探测是否存在过期行，
+  无过期行时直接返回，避免每次只读请求执行 `DELETE` 与并发写锁竞争。
+- **批量读写去 N+1** — `memory_get_many` 改为单条 `IN (...)` 查询；`memory_set_batch`
+  在事务外预编译 SELECT / INSERT / UPDATE 语句并复用，不再逐条 `prepare`。
+
 ## 0.4.2 - 2026-11-11 — 上游 0.4.2 移植（命名空间读隔离 / FTS 引导 / 入参上限 / skill 与 CLI）
 
 Port of upstream `dc6d936` (0.4.2) plus the commits it bundles (`00e4540`, `f1fa6dc`,

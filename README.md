@@ -123,7 +123,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS)
   "mcpServers": {
     "delx-memory": {
       "command": "bun",
-      "args": ["/Users/allen/Desktop/github/delx-memory-bun/dist/index.js"]
+      "args": ["/absolute/path/to/delx-memory-bun/dist/index.js"]
     }
   }
 }
@@ -154,7 +154,7 @@ See [`examples/hermes.md`](./examples/hermes.md)、[`examples/openclaw.md`](./ex
 | `memory_handoff` | One-call session resume brief: store stats + most recent keys (optional values) + agent instructions. |
 | `memory_get_many` | Batch exact-key lookup (max 50). Missing keys omitted. |
 | `memory_stats` | High-level: total keys, DB size, oldest entry, DB path. **Start here on any session.** |
-| `memory_list` | List keys (not values) with optional prefix, tag or **`since`** (updated_at) filter. |
+| `memory_list` | List **keys only** (titles, no values/tags/timestamps) with optional prefix, tag or **`since`** (updated_at) filter. Use `memory_get` for the full entry. |
 | `memory_get` | Exact key lookup. Returns value + timestamps + tags + metadata. |
 | `memory_search` | FTS5 full-text search across keys, values and tags — bm25 relevance ranking, stemming, diacritic folding, prefix matching; LIKE fallback if FTS5 is missing. Returns snippets. See the [search quickstart](./examples/fts5-search.md). |
 

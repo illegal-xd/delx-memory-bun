@@ -355,9 +355,9 @@ export function registerMemoryTools(server: ToolServerFacade): void {
   server.registerTool(
     "memory_list",
     {
-      title: "List memory keys (not values)",
+      title: "List memory keys (titles only)",
       description:
-        "List keys with optional prefix, tag, or since (updated_at) filter. Returns keys + timestamps + tags only — call memory_get for values. Scoped by DELX_MEMORY_NAMESPACE when set.",
+        "List keys (titles only — no values, tags or timestamps) with optional prefix, tag, or since (updated_at) filter. Call memory_get for the full entry. Scoped by DELX_MEMORY_NAMESPACE when set.",
       inputSchema: MemoryListInputSchema.shape,
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -390,10 +390,12 @@ export function registerMemoryTools(server: ToolServerFacade): void {
           params.push(input.since);
         }
         const where = clauses.length ? "WHERE " + clauses.join(" AND ") : "";
-        const sql = `SELECT key, created_at, updated_at, ttl_expires_at, tags FROM memory ${where} ORDER BY updated_at DESC LIMIT ?`;
+        // Titles only: no value/tags/timestamps in the payload — memory_get is the
+        // single-entry full read. updated_at is still used for ORDER BY / since filter.
+        const sql = `SELECT key FROM memory ${where} ORDER BY updated_at DESC LIMIT ?`;
         params.push(input.limit);
         const rows = db
-          .prepare<unknown[], Pick<MemoryRow, "key" | "created_at" | "updated_at" | "ttl_expires_at" | "tags">>(sql)
+          .prepare<unknown[], Pick<MemoryRow, "key">>(sql)
           .all(...params);
         return makeResponse({
           count: rows.length,
@@ -407,10 +409,6 @@ export function registerMemoryTools(server: ToolServerFacade): void {
           },
           keys: rows.map((r) => ({
             key: displayKey(r.key),
-            created_at: r.created_at,
-            updated_at: r.updated_at,
-            ttl_expires_at: r.ttl_expires_at,
-            tags: decodeTags(r.tags),
           })),
         });
       } catch (err) {
@@ -784,14 +782,21 @@ export function registerMemoryTools(server: ToolServerFacade): void {
         const input = MemoryGetManyInputSchema.parse(rawInput);
         const privacy = input.privacy_mode ?? "structured";
         sweepExpired();
-        const db = getDb();
+        // Single IN query instead of one prepare + SELECT per key (schema caps at 50).
+        const storeKeys = input.keys.map((k) => namespacedKey(k));
+        const placeholders = storeKeys.map(() => "?").join(", ");
+        const rows = prepareCached<unknown[], MemoryRow>(
+          `SELECT * FROM memory WHERE key IN (${placeholders})`,
+        ).all(...storeKeys);
+        const byKey = new Map(rows.map((r) => [r.key, r]));
+        const now = Date.now();
         const entries = [];
         for (const key of input.keys) {
           const storeKey = namespacedKey(key);
-          const row = db.prepare<unknown[], MemoryRow>("SELECT * FROM memory WHERE key = ?").get(storeKey);
+          const row = byKey.get(storeKey);
           if (!row) continue;
-          if (row.ttl_expires_at && row.ttl_expires_at <= Date.now()) {
-            db.prepare("DELETE FROM memory WHERE key = ?").run(storeKey);
+          if (row.ttl_expires_at && row.ttl_expires_at <= now) {
+            prepareCached<[string], { changes: number }>("DELETE FROM memory WHERE key = ?").run(storeKey);
             continue;
           }
           const payload = rowToPayload(row, privacy);
@@ -828,6 +833,21 @@ export function registerMemoryTools(server: ToolServerFacade): void {
         const db = getDb();
         const now = Date.now();
         const results: Array<Record<string, unknown>> = [];
+        // Compile once per connection, not once per entry.
+        const selectCreated = prepareCached<[string], { created_at: number }>(
+          "SELECT created_at FROM memory WHERE key = ?",
+        );
+        const updateStmt = prepareCached<
+          [string, number, number | null, string | null, string | null, string]
+        >(
+          `UPDATE memory SET value = ?, updated_at = ?, ttl_expires_at = ?, tags = ?, metadata = ? WHERE key = ?`,
+        );
+        const insertStmt = prepareCached<
+          [string, string, number, number, number | null, string | null, string | null]
+        >(
+          `INSERT INTO memory (key, value, created_at, updated_at, ttl_expires_at, tags, metadata)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        );
         const tx = db.transaction(() => {
           for (const entry of input.entries) {
             assertKeyNotSecret(entry.key);
@@ -843,19 +863,12 @@ export function registerMemoryTools(server: ToolServerFacade): void {
             const metadataBlob = entry.metadata ? JSON.stringify(entry.metadata) : null;
             const tagsBlob = encodeTags(entry.tags ?? null);
             const ttlAt = entry.ttl_seconds ? now + entry.ttl_seconds * 1000 : null;
-            const existing = db
-              .prepare<unknown[], { created_at: number }>("SELECT created_at FROM memory WHERE key = ?")
-              .get(storeKey);
+            const existing = selectCreated.get(storeKey);
             if (existing) {
-              db.prepare(
-                `UPDATE memory SET value = ?, updated_at = ?, ttl_expires_at = ?, tags = ?, metadata = ? WHERE key = ?`,
-              ).run(serialized, now, ttlAt, tagsBlob, metadataBlob, storeKey);
+              updateStmt.run(serialized, now, ttlAt, tagsBlob, metadataBlob, storeKey);
               results.push({ key: entry.key, action: "updated", bytes: byteLen });
             } else {
-              db.prepare(
-                `INSERT INTO memory (key, value, created_at, updated_at, ttl_expires_at, tags, metadata)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-              ).run(storeKey, serialized, now, now, ttlAt, tagsBlob, metadataBlob);
+              insertStmt.run(storeKey, serialized, now, now, ttlAt, tagsBlob, metadataBlob);
               results.push({ key: entry.key, action: "created", bytes: byteLen });
             }
           }

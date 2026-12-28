@@ -381,15 +381,19 @@ export function prepareCached<T extends unknown[] = unknown[], R = unknown>(
 }
 
 /**
- * Lazy-delete expired rows. Called on every read path. Cheap because of the
- * partial index on ttl_expires_at. Returns number of rows deleted.
+ * Lazy-delete expired rows. Called on every read path. Probe with an indexed
+ * read first so the common case (no expired rows) never opens a write transaction
+ * or contends with concurrent writers. Returns number of rows deleted.
  */
 export function sweepExpired(now: number = Date.now()): number {
+  const expired = prepareCached<[number], { one: number }>(
+    "SELECT 1 AS one FROM memory WHERE ttl_expires_at IS NOT NULL AND ttl_expires_at <= ? LIMIT 1",
+  ).get(now);
+  if (!expired) return 0;
   const stmt = prepareCached<[number], { changes: number }>(
     "DELETE FROM memory WHERE ttl_expires_at IS NOT NULL AND ttl_expires_at <= ?",
   );
-  const info = stmt.run(now);
-  return info.changes;
+  return stmt.run(now).changes;
 }
 
 /**
